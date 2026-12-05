@@ -1048,7 +1048,6 @@ void dump_breadcrumbs(bool from_hang_watchdog = false) {
         }
         if (!t.empty()) tags.push_back(std::move(t));
     }
-    }
     if (tags.empty()) {
         CYP_LOGE("CYP_MTL", " #%u already runs only stubs: nothing left to disable", seqs[pick]);
         return;
