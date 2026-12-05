@@ -465,12 +465,14 @@ extern "C" void darwin_log_memory_owners();  // darwin_memory.cpp: "Memory by ow
 
 uint64_t dev_max_working_set(CypMTLDevice*, objc::SEL) {
     g_stat_q_working_set.fetch_add(1, std::memory_order_relaxed);  // "Memory queries" line (M5)
-    constexpr uint64_t kCap = 3ULL * 1024 * 1024 * 1024;  // 3 GiB cap so heaps stay <= 850 MiB (< Adreno 1 GiB maxAlloc)
-    // With a reduced machine size the GPU share shrinks with it (3/8 of it, as 3 GiB is of an 8 GiB machine); the same
-    // rule for a phone with less RAM than that (a 6 GB phone gets ~2.1 GiB; 12 GB phones keep the 3 GiB cap).
-    if (const uint64_t forced = darwin_reported_memory_override()) return std::min(kCap, forced / 8 * 3);
-    if (const uint64_t ram = device::info().ram_bytes) return std::min(kCap, ram / 8 * 3);
-    return kCap;
+    constexpr uint64_t kGiB = 1024ULL * 1024 * 1024;
+    const uint64_t forced = darwin_reported_memory_override();
+    const uint64_t effective = forced ? forced : device::info().ram_bytes;
+    if (effective == 0) return 2ULL * kGiB;
+    const uint64_t cap = (effective < 7ULL * kGiB) ? (1536ULL << 20)
+                       : (effective < 10ULL * kGiB) ? (2ULL * kGiB)
+                                                    : (3ULL * kGiB);
+    return std::min(cap, effective / 8 * 3);
 }
 
 bool dev_has_unified_memory(CypMTLDevice*, objc::SEL) {
