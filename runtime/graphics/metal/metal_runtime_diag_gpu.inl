@@ -1037,38 +1037,45 @@ void dump_breadcrumbs(bool from_hang_watchdog = false) {
     }
     // A dispatch names exactly one shader. A render pass is only auto-disabled when it binds one PSO:
     // its fragment shader first, its vertex shader if the fragment shader is already a stub.
-    std::string tag;
-    if (toks.size() != 1) {
-        CYP_LOGE("CYP_MTL", "  #%u binds %zu pipelines: not auto-disabled (see the tags above)", seqs[pick], toks.size());
+    std::vector<std::string> tags;
+    for (const std::string& tok : toks) {
+        std::string t;
+        if (d.rfind("dispatch", 0) == 0) {
+            t = breadcrumb_stage_tag(tok, "cs:");
+        } else {
+            t = breadcrumb_stage_tag(tok, "fs:");
+            if (t.empty()) t = breadcrumb_stage_tag(tok, "vs:");
+        }
+        if (!t.empty()) tags.push_back(std::move(t));
+    }
+    }
+    if (tags.empty()) {
+        CYP_LOGE("CYP_MTL", " #%u already runs only stubs: nothing left to disable", seqs[pick]);
         return;
     }
-    if (d.rfind("dispatch", 0) == 0) {
-        tag = breadcrumb_stage_tag(toks[0], "cs:");
-    } else {
-        tag = breadcrumb_stage_tag(toks[0], "fs:");
-        if (tag.empty()) tag = breadcrumb_stage_tag(toks[0], "vs:");
+    if (tags.size() > 1) {
+        CYP_LOGW("CYP_MTL", " #%u binds %zu pipelines: blaming all %zu shader(s) in gpu_faults.txt",
+                 seqs[pick], toks.size(), tags.size());
     }
-    if (tag.empty()) {
-        CYP_LOGE("CYP_MTL", "  #%u already runs only stubs: nothing left to disable", seqs[pick]);
-        return;
-    }
-    if (tag == "cs:53f4e96f7f11") log_53f4_slot_at_fault();
-    const uint32_t strikes = record_gpu_fault_shader(tag, "breadcrumb #" + std::to_string(seqs[pick]) + ": " + d);
-    if (strikes >= kGpuFaultStrikes) {
-        CYP_LOGE("CYP_MTL", "Shader %s blamed for GPU fault #%u with this driver: it runs as a STUB from the next "
-                 "launch, the picture will be incomplete (list: shader_cache/v<N>/gpu_faults.txt, kept across "
-                 "versions; the launcher resets it)", tag.c_str(), strikes);
-    } else if (strikes != 0) {
-        CYP_LOGE("CYP_MTL", "Shader %s blamed for GPU fault #%u with this driver: it still runs for real on the next "
-                 "launch, a stub after %u (list: shader_cache/v<N>/gpu_faults.txt)", tag.c_str(), strikes,
-                 kGpuFaultStrikes);
+    for (const std::string& tag : tags) {
+        if (tag == "cs:53f4e96f7f11") log_53f4_slot_at_fault();
+        const uint32_t strikes = record_gpu_fault_shader(
+            tag,
+            "breadcrumb #" + std::to_string(seqs[pick]) + ": " + d);
+        if (strikes >= kGpuFaultStrikes) {
+            CYP_LOGE("CYP_MTL",
+                     "Shader %s blamed for GPU fault #%u with this driver: it runs as a STUB from the next "
+                     "launch, the picture will be incomplete (list: shader_cache/v<N>/gpu_faults.txt, kept across "
+                     "reboots until cleared)",
+                     tag.c_str(), strikes);
+        }
     }
 }
 
 void dump_recent_submits() {
     std::lock_guard lock(g_trace_mtx);
     const size_t n = std::min<uint64_t>(g_recent_submit_seq, g_recent_submits.size());
-    CYP_LOGE("CYP_MTL", "Last %zu submitted command buffers before the failure (oldest first):", n);
+    CYP_LOGE("CYP_MTL", "Last %zu submitted command buffers before the failure (oldest first)", n);
     for (uint64_t i = g_recent_submit_seq - n; i < g_recent_submit_seq; ++i) {
         const std::string& s = g_recent_submits[i % g_recent_submits.size()];
         for (size_t off = 0; off < s.size(); off += 1800) {
@@ -1076,3 +1083,4 @@ void dump_recent_submits() {
         }
     }
 }
+
