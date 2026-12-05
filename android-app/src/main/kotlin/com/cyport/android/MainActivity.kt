@@ -1472,11 +1472,19 @@ class MainActivity : Activity() {
                 }
             }
         }
-        ab.addView(faultInput, ui.full(cpCfg, 4))
-        ab.addView(addFaultBtn, ui.full(cpCfg, 4))
-        ab.addView(clearFaultsBtn, ui.full(cpCfg, 4))
-        ab.addView(faultStatus, ui.full(cpCfg, 4))
-        abToggle(CyPortJni.AB_LEGACY_PRIVATE_MAPPED, tr("Old Private buffers (mapped)", "Старые Private-буферы (отображённые)"),
+        val fullParams = {
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (4 * resources.displayMetrics.density).toInt()
+            }
+        }
+        ab.addView(faultInput, fullParams())
+        ab.addView(addFaultBtn, fullParams())
+        ab.addView(clearFaultsBtn, fullParams())
+        ab.addView(faultStatus, fullParams())
+       abToggle(CyPortJni.AB_LEGACY_PRIVATE_MAPPED, tr("Old Private buffers (mapped)", "Старые Private-буферы (отображённые)"),
             tr("Private Metal buffers get host-visible mapped memory, zeroed by the CPU, and -contents returns the " +
                 "mapping, as up to 0.1.226.",
                 "Private-буферы Metal снова получают отображённую в CPU память, обнуляются процессором, а -contents " +
