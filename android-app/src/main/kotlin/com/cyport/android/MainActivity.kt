@@ -520,6 +520,8 @@ class MainActivity : Activity() {
         renderHeight = 480
         widescreen = false
         psoWarmup = true
+        debugMode = true
+        gpuBreadcrumbs = true
         val safeRam = if (DEVICE_RAM_MB in 1..6656) 4096 else 6144
         gameRamMb = if (safeRam in GAME_RAM_OPTIONS_MB) safeRam else (GAME_RAM_OPTIONS_MB.lastOrNull() ?: 0)
 
@@ -1279,7 +1281,7 @@ class MainActivity : Activity() {
 
         val master = ui.panel(Cyber.RED)
         master.addView(ui.header("01", tr("Debug mode", "Режим отладки"), "DEBUG"))
-        master.addView(ui.toggle(
+        val (dbgRow, dbgSw) = ui.toggle(
             tr("Apply debug settings", "Применять отладочные параметры"),
             tr("Off: the game starts clean, with no time limit, no TU_DEBUG / TU_AUTOTUNE / IR3 flags, no debug " +
                 "logs, shader debugging or performance diagnostics. The values below stay saved.",
@@ -1291,7 +1293,12 @@ class MainActivity : Activity() {
             debugBody.visibility = if (on) View.VISIBLE else View.GONE
             savePrefs()
             refreshStatus()
-        }.first)
+        }
+        liveSync += {
+            if (dbgSw.isChecked != debugMode) dbgSw.isChecked = debugMode
+            debugBody.visibility = if (debugMode) View.VISIBLE else View.GONE
+        }
+        master.addView(dbgRow)
         col.addView(master, ui.panelLp())
 
         debugBody = LinearLayout(this).apply {
@@ -1329,14 +1336,16 @@ class MainActivity : Activity() {
             tr("AIR dump of all stubs and a purple screen-output test", "Дамп AIR всех заглушек и фиолетовый тест вывода на экран"), shaderDebug) {
             shaderDebug = it; savePrefs(); refreshStatus()
         }.first)
-        diag.addView(ui.toggle(tr("GPU breadcrumbs", "GPU breadcrumbs"),
+        val (bcRow, bcSw) = ui.toggle(tr("GPU breadcrumbs", "GPU breadcrumbs"),
             tr("For GPU crashes (DEVICE_LOST): marks every pass, dispatch and draw on the GPU, so the log names the one " +
                 "that crashed and its buffers. Slower. Without it, only the run right after a crash records them.",
                 "Для падений GPU (DEVICE_LOST): метка после каждого прохода, dispatch и draw, и лог называет тот, на " +
                 "котором GPU упал, и его буферы. Медленнее. Без неё метки пишет только запуск сразу после падения."),
             gpuBreadcrumbs) {
             gpuBreadcrumbs = it; savePrefs(); refreshStatus()
-        }.first)
+        }
+        liveSync += { if (bcSw.isChecked != gpuBreadcrumbs) bcSw.isChecked = gpuBreadcrumbs }
+        diag.addView(bcRow)
         debugBody.addView(diag, ui.panelLp())
 
         val tu = ui.panel(Cyber.YELLOW)
