@@ -653,6 +653,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         perfDiag = intent.getBooleanExtra(EXTRA_PERF_DIAG, true)
         abFlags = intent.getIntExtra(EXTRA_AB_FLAGS, 0)
+        abFlags = abFlags or CyPortJni.AB_NO_RELAXED_PRECISION
+        
         psoWarmupOnly = intent.getBooleanExtra(EXTRA_PSO_WARMUP_ONLY, false)
         live = LiveSettings.load(this)
         activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
