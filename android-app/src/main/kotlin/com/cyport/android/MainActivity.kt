@@ -1444,10 +1444,15 @@ class MainActivity : Activity() {
             "Старые пути кода, чтобы сравнить прогон с изменением рантайма и без него на одной сцене. Для обычной " +
             "игры оставьте выключенными. Применяются при следующем запуске игры."), Cyber.MUTED, 11.5f))
         fun abToggle(bit: Int, title: String, text: String) {
-            ab.addView(ui.toggle(title, text, abFlags and bit != 0) { on ->
+            val (row, sw) = ui.toggle(title, text, abFlags and bit != 0) { on ->
                 abFlags = if (on) abFlags or bit else abFlags and bit.inv()
                 savePrefs(); refreshStatus()
-            }.first)
+            }
+            liveSync += {
+                val checked = abFlags and bit != 0
+                if (sw.isChecked != checked) sw.isChecked = checked
+            }
+            ab.addView(row)
         }
         abToggle(CyPortJni.AB_LEGACY_RECORDING_LOCK, tr("Old recording lock", "Старая блокировка записи"),
             tr("Command buffers, commits, texture creation, blits, uploads and mipmaps take the global lock " +
@@ -1881,7 +1886,7 @@ class MainActivity : Activity() {
 
         val dir = logsDir().apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        if (!psoWarmupOnly) backupSavesAuto(stamp)
+        if (!psoWarmupOnly) Thread { backupSavesAuto(stamp) }.start()
         val logFile = File(dir, "cyport_${stamp}.log")
         val dataDir = dataDir().apply { mkdirs() }
 
