@@ -334,19 +334,23 @@ class MainActivity : Activity() {
             // Interface language: the active one is lit; tapping the other saves the settings and rebuilds the
             // activity in that language (the game process reads the choice at its next start).
             addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            listOf(false to "EN", true to "RU").forEach { (ru, code) ->
+            listOf(
+                Triple(L10n.LANG_EN, "EN", "English"),
+                Triple(L10n.LANG_RU, "RU", "Русский"),
+                Triple(L10n.LANG_AR, "AR", "العربية"),
+            ).forEach { (langCode, label, desc) ->
                 addView(TextView(this@MainActivity).apply {
-                    text = code
+                    text = label
                     textSize = 12f
                     typeface = Cyber.MONO_BOLD
                     letterSpacing = 0.06f
-                    setTextColor(if (L10n.russian == ru) Cyber.YELLOW else Cyber.MUTED)
+                    setTextColor(if (L10n.lang == langCode) Cyber.YELLOW else Cyber.MUTED)
                     setPadding(dp(8), dp(6), dp(8), dp(6))
-                    contentDescription = if (ru) "Русский" else "English"
+                    contentDescription = desc
                     setOnClickListener {
-                        if (L10n.russian != ru) {
+                        if (L10n.lang != langCode) {
                             savePrefs()
-                            L10n.setRussian(this@MainActivity, ru)
+                            L10n.setLanguage(this@MainActivity, langCode)
                             recreate()
                         }
                     }
