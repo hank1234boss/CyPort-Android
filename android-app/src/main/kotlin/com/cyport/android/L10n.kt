@@ -67,6 +67,8 @@ private val AR_STRINGS: Map<String, String> = mapOf(
     "Game frames per second" to "إطارات اللعبة في الثانية",
     "SD 845–870 (30 FPS)" to "SD 845–870 (30 FPS)",
     "SD 845–870 (30 FPS) preset applied" to "تم تطبيق إعداد SD 845–870 (30 FPS)",
+    "Potato Mode (Ultra Low)" to "وضع Potato (أخف دقة)",
+    "Potato Mode applied" to "تم تطبيق وضع Potato (أخف دقة)",
     "Shaders" to "الشادرات",
     "PSO warm-up at start" to "تحضير PSO عند البدء",
     "Compile now" to "تجميع الآن",
