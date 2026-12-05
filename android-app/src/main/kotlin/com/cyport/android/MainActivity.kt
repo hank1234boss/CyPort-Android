@@ -501,9 +501,10 @@ class MainActivity : Activity() {
             syncBar(fpsBar, ui.sliderProgress(LiveSettings.fpsToSlider(live.fpsLimit), LiveSettings.FPS_SLIDER_OFF,
                 LiveSettings.FPS_LIMIT_MAX, LiveSettings.FPS_STEP))
         }
-        pic.addView(ui.ghost(tr("SD 845–870 (30 FPS)", "SD 845–870 (30 FPS)"), Cyber.CYAN) {
-            applySd845Preset()
-        }, ui.full(View(this), 8))
+        pic.addView(ui.row(
+            ui.ghost(tr("SD 845–870 (30 FPS)", "SD 845–870 (30 FPS)"), Cyber.CYAN) { applySd845Preset() },
+            ui.ghost(tr("Potato Mode (Ultra Low)", "Режим Potato (Мин.)"), Cyber.RED) { applyPotatoMode() },
+        ))
         col.addView(pic, ui.panelLp())
 
         val pso = ui.panel(Cyber.YELLOW)
@@ -570,6 +571,53 @@ class MainActivity : Activity() {
         liveSync.forEach { it() }
         refreshStatus()
         Toast.makeText(this, tr("SD 845–870 (30 FPS) preset applied", "Пресет SD 845–870 (30 FPS) применён"), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applyPotatoMode() {
+        renderHeight = 360
+        widescreen = false
+        psoWarmup = true
+        debugMode = true
+        perfDiag = false
+        debugLog = false
+        shaderDebug = false
+        gpuBreadcrumbs = false
+        abFlags = (abFlags and CyPortJni.EXP_NO_ROBUST_IMAGE.inv()) or
+            CyPortJni.EXP_BIG_CORE_AFFINITY or
+            CyPortJni.EXP_STAGED_YIELD
+        tuFlags += "sysmem"
+        tuChecks["sysmem"]?.isChecked = true
+        if (::tuDebugValue.isInitialized) refreshTuDebug()
+        gameRamMb = if (4096 in GAME_RAM_OPTIONS_MB) 4096 else (GAME_RAM_OPTIONS_MB.lastOrNull() ?: 0)
+
+        live.fpsLimit = 30
+        live.mtlfxUpscaler = LiveSettings.MTLFX_SGSR2
+        live.gpuTurbo = LiveSettings.TURBO_OFF
+        live.adpf = LiveSettings.ADPF_ON
+        live.lowLatency = false
+        live.hudMode = LiveSettings.HUD_FPS
+        live.population = 15
+
+        val potatoLevels = mapOf(
+            "shadows" to "OFF",
+            "aa" to "OFF",
+            "fog" to "OFF",
+            "lighting" to "OFF",
+            "post" to "OFF",
+            "reflections" to "OFF",
+            "mipbias" to "+1",
+        )
+        for (g in GameGraphics.groups) {
+            val key = potatoLevels[g.id] ?: continue
+            val idx = g.levels.indexOfFirst { it.matches(key) }
+            if (idx >= 0) live.setGfxLevel(g, idx)
+        }
+
+        live.save(this)
+        savePrefs()
+        liveSync.forEach { it() }
+        refreshStatus()
+        Toast.makeText(this, tr("Potato Mode applied", "Режим Potato применён"), Toast.LENGTH_SHORT).show()
     }
 
     /** Long side / short side of this phone's screen. */
