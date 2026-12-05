@@ -1888,7 +1888,11 @@ void configure_metal(const RunnerConfig& cfg, const MarkerSettings& m) {
     mdo.sync_test_serial = m.sync_test_serial;
     mdo.depth_clamp = m.depth_clamp;
     mdo.force_shader_quirks = m.shader_quirks;
-    gfx::metal::set_relaxed_precision(m.relaxed_precision, m.relaxed_shaders.c_str());
+        if ((cfg.ab_flags & RunnerConfig::kAbNoRelaxedPrecision) != 0) {
+        gfx::metal::set_relaxed_precision(false, "");
+    } else {
+        gfx::metal::set_relaxed_precision(m.relaxed_precision, m.relaxed_shaders.c_str());
+    }
     CYP_LOGI("CYP_RUN", "MetalFX Frame Interpolation is reported as supported; the generator is a launcher / in-game "
              "setting (\"Game frame generation\" lines), every generator interpolates");
 
