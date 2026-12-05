@@ -527,8 +527,10 @@ class MainActivity : Activity() {
         widescreen = false
         psoWarmup = true
         debugMode = true
-        gpuBreadcrumbs = true
-        abFlags = abFlags and CyPortJni.EXP_NO_ROBUST_IMAGE.inv()
+        gpuBreadcrumbs = false  // automatic cyport_breadcrumbs_next_run triggers if DEVICE_LOST happens
+        abFlags = (abFlags and CyPortJni.EXP_NO_ROBUST_IMAGE.inv()) or
+            CyPortJni.EXP_BIG_CORE_AFFINITY or
+            CyPortJni.EXP_STAGED_YIELD
         tuFlags += "sysmem"
         tuChecks["sysmem"]?.isChecked = true
         if (::tuDebugValue.isInitialized) refreshTuDebug()
