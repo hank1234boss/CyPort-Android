@@ -848,6 +848,9 @@ std::atomic<bool> g_u64_bitcast_split{true};
 std::atomic<bool> g_sg_inactive_unsafe{false};
 std::atomic<bool> g_ubo_cbuffers{false};
 std::atomic<bool> g_clip_emulated{false};
+// Relaxed precision (P3 experiment): when disabled via AB_NO_RELAXED_PRECISION, shaders are translated with
+// strict precision. This must be part of the cache key so changing the flag invalidates old cache entries.
+std::atomic<bool> g_relaxed_precision_enabled{true};
 
 std::string disk_cache_file(const std::string& dir, const MetallibFunction& fn) {
     // "_q<mask>": 1 = no clustered subgroup operations, 2 = no u64 -> uvec2 bitcast, 8 = broadcasts never name a
