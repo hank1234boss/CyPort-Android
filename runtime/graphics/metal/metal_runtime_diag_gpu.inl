@@ -1058,6 +1058,13 @@ void dump_breadcrumbs(bool from_hang_watchdog = false) {
     }
     for (const std::string& tag : tags) {
         if (tag == "cs:53f4e96f7f11") log_53f4_slot_at_fault();
+        // Critical scene shaders (deferred lighting, volumetric fog): log the blame but never auto-stub them,
+        // otherwise the whole 3D picture breaks on the next launch.
+        if (tag == "fs:7249a27ec829" || tag == "cs:9e8b1960c266") {
+            CYP_LOGW("CYP_MTL", "Shader %s is critical: blamed in breadcrumb #%u (%s), NOT auto-disabled",
+                     tag.c_str(), seqs[pick], d.c_str());
+            continue;
+        }
         const uint32_t strikes = record_gpu_fault_shader(
             tag,
             "breadcrumb #" + std::to_string(seqs[pick]) + ": " + d);
