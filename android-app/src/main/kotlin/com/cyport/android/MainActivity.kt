@@ -529,6 +529,9 @@ class MainActivity : Activity() {
         widescreen = false
         psoWarmup = true
         debugMode = true
+        perfDiag = false
+        debugLog = false
+        shaderDebug = false
         gpuBreadcrumbs = false  // automatic cyport_breadcrumbs_next_run triggers if DEVICE_LOST happens
         abFlags = (abFlags and CyPortJni.EXP_NO_ROBUST_IMAGE.inv()) or
             CyPortJni.EXP_BIG_CORE_AFFINITY or
@@ -544,7 +547,8 @@ class MainActivity : Activity() {
         live.gpuTurbo = LiveSettings.TURBO_OFF
         live.adpf = LiveSettings.ADPF_ON
         live.lowLatency = false
-        live.population = 50
+        live.hudMode = LiveSettings.HUD_FPS
+        live.population = 35
 
         val presetLevels = mapOf(
             "shadows" to "LOW",
@@ -1340,20 +1344,26 @@ class MainActivity : Activity() {
 
         val diag = ui.panel(Cyber.CYAN)
         diag.addView(ui.header("03", tr("Logs and diagnostics", "Логи и диагностика"), "DIAG"))
-        diag.addView(ui.toggle(tr("Performance diagnostics", "Диагностика производительности"),
+        val (perfRow, perfSw) = ui.toggle(tr("Performance diagnostics", "Диагностика производительности"),
             tr("Frame GPU profile (GPU top), driver shader statistics and ir3 dumps in the log. Needed to " +
                 "analyse logs; it has some overhead.",
                 "GPU-профиль кадра (GPU top), статистика шейдеров драйвера и дампы ir3 в логе. Нужна для анализа " +
                 "логов; у неё есть накладные расходы."), perfDiag) {
             perfDiag = it; savePrefs(); refreshStatus()
-        }.first)
-        diag.addView(ui.toggle(tr("Verbose debug logs", "Подробные Debug-логи"), tr("CYP_LOGD: many more lines in the log", "CYP_LOGD: заметно больше строк в логе"), debugLog) {
+        }
+        liveSync += { if (perfSw.isChecked != perfDiag) perfSw.isChecked = perfDiag }
+        diag.addView(perfRow)
+        val (dbgLogRow, dbgLogSw) = ui.toggle(tr("Verbose debug logs", "Подробные Debug-логи"), tr("CYP_LOGD: many more lines in the log", "CYP_LOGD: заметно больше строк в логе"), debugLog) {
             debugLog = it; savePrefs(); refreshStatus()
-        }.first)
-        diag.addView(ui.toggle(tr("Shader debugging", "Отладка шейдеров"),
+        }
+        liveSync += { if (dbgLogSw.isChecked != debugLog) dbgLogSw.isChecked = debugLog }
+        diag.addView(dbgLogRow)
+        val (shdrRow, shdrSw) = ui.toggle(tr("Shader debugging", "Отладка шейдеров"),
             tr("AIR dump of all stubs and a purple screen-output test", "Дамп AIR всех заглушек и фиолетовый тест вывода на экран"), shaderDebug) {
             shaderDebug = it; savePrefs(); refreshStatus()
-        }.first)
+        }
+        liveSync += { if (shdrSw.isChecked != shaderDebug) shdrSw.isChecked = shaderDebug }
+        diag.addView(shdrRow)
         val (bcRow, bcSw) = ui.toggle(tr("GPU breadcrumbs", "GPU breadcrumbs"),
             tr("For GPU crashes (DEVICE_LOST): marks every pass, dispatch and draw on the GPU, so the log names the one " +
                 "that crashed and its buffers. Slower. Without it, only the run right after a crash records them.",
