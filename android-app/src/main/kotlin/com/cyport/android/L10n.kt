@@ -158,6 +158,7 @@ private val AR_STRINGS: Map<String, String> = mapOf(
     "The game has not created its settings yet: the choice applies after loading" to "لم تنشئ اللعبة إعداداتها بعد: يُطبّق الاختيار بعد التحميل",
     "Reset" to "إعادة تعيين",
     "Cancel" to "إلغاء",
+    "Save" to "حفظ",
     "Copy" to "نسخ",
     "Copied" to "تم النسخ",
     "off" to "إيقاف",
