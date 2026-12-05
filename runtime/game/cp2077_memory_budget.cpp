@@ -32,16 +32,21 @@ Budget compute() {
     if (b.game_bytes == 0) return b;  // RAM unknown: nothing to scale (hw.memsize then says 8 GiB, see darwin_sysctl_env)
     // isMacLowMemory (0x10001afc0): `lsr x8, x8, #30 ; cmp w8, #10 ; cset w8, lt`.
     b.low_memory_mode = (b.game_bytes >> 30) < 10;
-    // dev_max_working_set (metal_runtime_mem_resources.inl): 3/8 of the machine, at most 3 GiB.
-    b.working_set_bytes = std::min<uint64_t>(3 * kGiB, b.game_bytes / 8 * 3);
+    // Cap working set more conservatively on 6-8 GB Android devices to leave headroom for OS/LMK.
+    const uint64_t raw_ws = b.game_bytes / 8 * 3;
+    if (b.game_bytes < 7 * kGiB) {
+        b.working_set_bytes = std::min<uint64_t>(1536ULL << 20, raw_ws);  // <= 1.5 GiB for 4-6 GB
+    } else if (b.game_bytes < 10 * kGiB) {
+        b.working_set_bytes = std::min<uint64_t>(2 * kGiB, raw_ws);       // <= 2.0 GiB for 8 GB
+    } else {
+        b.working_set_bytes = std::min<uint64_t>(3 * kGiB, raw_ws);
+    }
     if (b.game_bytes >= 10 * kGiB) {
         b.texture_mip_floor = 0;
     } else if (b.game_bytes >= 7 * kGiB) {
-        b.texture_mip_floor = 1;  // 8 GB (and an 8 GB phone on Auto, ~7.4 GiB)
-    } else if (b.game_bytes >= 5 * kGiB) {
-        b.texture_mip_floor = 2;  // 6 GB
+        b.texture_mip_floor = 2;  // 8 GB (and an 8 GB phone on Auto, ~7.4 GiB): Low cap (~4x less texture RAM than 1)
     } else {
-        b.texture_mip_floor = 3;  // 4 GB
+        b.texture_mip_floor = 3;  // 4-6 GB: one step below Low (~4x less texture RAM than 2)
     }
     if (b.low_memory_mode) b.blas_budget_scale = static_cast<float>(static_cast<double>(b.game_bytes) / (16.0 * kGiB));
     return b;
