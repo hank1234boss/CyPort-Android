@@ -82,16 +82,31 @@ struct RunnerConfig {
     // 0.1.272: [[buffer(0..7)]] constant buffers read as push-descriptor UBOs, Qualcomm proprietary driver only.
     static constexpr uint32_t kExpQcomUboCbuffers = 0x4000u;   // retired in 0.1.279 (UBOs are the default): ignored
     static constexpr uint32_t kExpBcDecode = 0x8000u;          // retired in 0.1.282 (decode only when the driver lacks BC): ignored
-    static constexpr uint32_t kExpNoRobustImage = 0x100000u;   // VkContext::set_robust_image_off(true)
-    static constexpr uint32_t kExpCpuCountShift = 16u;         // bits 16-19: darwin::set_reported_cpu_count, 0 = system
+    static constexpr uint32_t kExpNoRobustImage = 0x100000u; // VkContext::set_robust_image_off(true)
+    static constexpr uint32_t kAbNoRelaxedPrecision = 0x200000u; // disable RelaxedPrecision (P3)
+    static constexpr uint32_t kExpCpuCountShift = 16u;
     static constexpr uint32_t kExpCpuCountMask = 0xFu << kExpCpuCountShift;
     static constexpr uint32_t exp_cpu_count(uint32_t flags) { return (flags & kExpCpuCountMask) >> kExpCpuCountShift; }
-    static constexpr uint32_t kAbKnown = kAbLegacyRecordingLock | kAbLegacyDarwinSync | kAbLegacyRecordPaths |
-                                         kAbLegacyRwlock | kAbLegacyObjc | kAbLegacyAdpfMeasure |
-                                         kAbLegacyRuntimeThreads | kAbLegacySpatialAudio | kAbLegacyVkDispatch |
-                                         kAbLegacyPrivateMapped | kAbLegacyAllocation | kAbLegacyModuleIds | kExpBigCoreAffinity |
-                                         kExpStagedYield | kExpQcomUboCbuffers | kExpBcDecode | kExpNoRobustImage |
+    static constexpr uint32_t kAbKnown = kAbLegacyRecordingLock |
+                                         kAbLegacyDarwinSync |
+                                         kAbLegacyRecordPaths |
+                                         kAbLegacyRwlock |
+                                         kAbLegacyObjc |
+                                         kAbLegacyAdpfMeasure |
+                                         kAbLegacyRuntimeThreads |
+                                         kAbLegacySpatialAudio |
+                                         kAbLegacyVkDispatch |
+                                         kAbLegacyPrivateMapped |
+                                         kAbLegacyAllocation |
+                                         kAbLegacyModuleIds |
+                                         kExpBigCoreAffinity |
+                                         kExpStagedYield |
+                                         kExpQcomUboCbuffers |
+                                         kExpBcDecode |
+                                         kExpNoRobustImage |
+                                         kAbNoRelaxedPrecision |
                                          kExpCpuCountMask;
+
     uint32_t ab_flags = 0;
 };
 
