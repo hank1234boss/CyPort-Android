@@ -1,0 +1,50 @@
+name: Build CyPort-Android (Ludashi)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-ludashi:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache toolchain dependencies (.deps)
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: cyport-deps-${{ runner.os }}-${{ hashFiles('tools/toolchain.py') }}
+          restore-keys: |
+            cyport-deps-${{ runner.os }}-
+
+      - name: Install / verify toolchain (Android SDK, NDK r26d, Kotlin)
+        run: python3 tools/toolchain.py --accept-licenses
+
+      - name: Build CyPort-Android-ludashi APK
+        run: python3 tools/build_apk.py --ludashi --accept-licenses
+
+      - name: Verify output APK exists
+        run: ls -lh work/CyPort-Android-ludashi.apk
+
+      - name: Upload CyPort-Android-ludashi.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyPort-Android-ludashi
+          path: work/CyPort-Android-ludashi.apk
+          if-no-files-found: error
