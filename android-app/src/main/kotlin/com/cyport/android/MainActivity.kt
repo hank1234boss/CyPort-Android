@@ -1418,6 +1418,64 @@ class MainActivity : Activity() {
         abToggle(CyPortJni.AB_LEGACY_SPATIAL_AUDIO, tr("Old spatial audio", "Старый пространственный звук"),
             tr("The game renders 36-channel ambisonics and the runtime plays two of the channels, as up to 0.1.225.",
                 "Игра рендерит 36-канальную амбисонику, а рантайм играет два канала из неё, как до 0.1.225."))
+                abToggle(
+            CyPortJni.AB_NO_RELAXED_PRECISION,
+            tr("No relaxed precision", "Без пониженной точности"),
+            tr(
+                "Force strict precision instead of relaxed precision in shaders.",
+                "Принудительно использовать строгую точность вместо пониженной в шейдерах."
+            )
+        )
+
+        val faultInput = EditText(this).apply {
+            hint = "Shader tag (e.g. cs:53f4e96f7f11 or fs:...)"
+            setTextColor(Cyber.TEXT)
+            setHintTextColor(Cyber.MUTED)
+            textSize = 13f
+        }
+        val faultStatus = TextView(this).apply {
+            setTextColor(Cyber.MUTED)
+            textSize = 12f
+        }
+        val addFaultBtn = Button(this).apply {
+            text = "Add to gpu_faults.txt"
+            setOnClickListener {
+                val tag = faultInput.text.toString().trim()
+                if (tag.isEmpty()) {
+                    faultStatus.text = "Enter a shader tag first"
+                    return@setOnClickListener
+                }
+                val file = findGpuFaultsFile()
+                if (file == null) {
+                    faultStatus.text = "gpu_faults.txt not found yet"
+                    return@setOnClickListener
+                }
+                file.parentFile?.mkdirs()
+                val lines = if (file.exists()) file.readLines().map { it.trim() } else emptyList()
+                if (tag !in lines) {
+                    file.appendText("$tag\n")
+                    faultStatus.text = "Added: $tag (${file.parentFile?.name ?: ""})"
+                } else {
+                    faultStatus.text = "Already listed: $tag"
+                }
+            }
+        }
+        val clearFaultsBtn = Button(this).apply {
+            text = "Clear gpu_faults.txt"
+            setOnClickListener {
+                val file = findGpuFaultsFile()
+                if (file != null && file.exists()) {
+                    file.writeText("")
+                    faultStatus.text = "Cleared gpu_faults.txt"
+                } else {
+                    faultStatus.text = "No gpu_faults.txt to clear"
+                }
+            }
+        }
+        ab.addView(faultInput, ui.full(cpCfg, 4))
+        ab.addView(addFaultBtn, ui.full(cpCfg, 4))
+        ab.addView(clearFaultsBtn, ui.full(cpCfg, 4))
+        ab.addView(faultStatus, ui.full(cpCfg, 4))
         abToggle(CyPortJni.AB_LEGACY_PRIVATE_MAPPED, tr("Old Private buffers (mapped)", "Старые Private-буферы (отображённые)"),
             tr("Private Metal buffers get host-visible mapped memory, zeroed by the CPU, and -contents returns the " +
                 "mapping, as up to 0.1.226.",
@@ -1815,7 +1873,7 @@ class MainActivity : Activity() {
 
     private fun clearShaderCache(keepPsoLibrary: Boolean) {
         val root = shaderCacheDir()
-        Thread {
+        Thread { 
             // The light option keeps the PSO library (recorded states) and hot_pipelines.txt (the next run's
             // ir3 dump list): both are inputs, not compiled output.
             val ok = if (!root.exists()) true
@@ -1830,7 +1888,19 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+    private fun findGpuFaultsFile(): File? {
+        val cacheRoot = runCatching { shaderCacheDir() }.getOrNull() ?: return null
+        val versionDirs = cacheRoot.listFiles()
+            ?.filter { it.isDirectory && it.name.matches(Regex("""v\d+""")) }
+            ?.sortedByDescending { it.name.removePrefix("v").toIntOrNull() ?: -1 }
+            .orEmpty()
 
+        val existing = versionDirs.map { File(it, "gpu_faults.txt") }.firstOrNull { it.exists() }
+        if (existing != null) return existing
+
+        val targetDir = versionDirs.firstOrNull() ?: File(cacheRoot, "v1")
+        return File(targetDir, "gpu_faults.txt")
+    }
     // ---------------------------------------------------------------- activity results
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
