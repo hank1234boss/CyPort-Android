@@ -493,22 +493,63 @@ class MainActivity : Activity() {
             syncBar(fpsBar, ui.sliderProgress(LiveSettings.fpsToSlider(live.fpsLimit), LiveSettings.FPS_SLIDER_OFF,
                 LiveSettings.FPS_LIMIT_MAX, LiveSettings.FPS_STEP))
         }
+        pic.addView(ui.ghost(tr("SD 845–870 (30 FPS)", "SD 845–870 (30 FPS)"), Cyber.CYAN) {
+            applySd845Preset()
+        }, ui.full(View(this), 8))
         col.addView(pic, ui.panelLp())
 
         val pso = ui.panel(Cyber.YELLOW)
         pso.addView(ui.header("03", tr("Shaders", "Шейдеры"), "PSO"))
-        pso.addView(ui.toggle(
+        val (psoRow, psoSw) = ui.toggle(
             tr("PSO warm-up at start", "Прогрев PSO при запуске"),
             tr("Recorded PSOs that are still missing are compiled first: fewer hitches in the game.",
                 "Сначала докомпилируются недостающие записанные PSO — меньше фризов в игре."),
             psoWarmup,
-        ) { psoWarmup = it; savePrefs() }.first)
+        ) { psoWarmup = it; savePrefs() }
+        liveSync += { if (psoSw.isChecked != psoWarmup) psoSw.isChecked = psoWarmup }
+        pso.addView(psoRow)
         pso.addView(ui.row(
             ui.ghost(tr("Compile now", "Скомпилировать сейчас")) { launchGame(psoWarmupOnly = true) },
             ui.ghost(tr("Clear cache", "Очистить кэш"), Cyber.RED) { clearCacheDialog() },
         ))
         col.addView(pso, ui.panelLp())
         return col
+    }
+
+    private fun applySd845Preset() {
+        renderHeight = 480
+        widescreen = false
+        psoWarmup = true
+        val safeRam = if (DEVICE_RAM_MB in 1..6656) 4096 else 6144
+        gameRamMb = if (safeRam in GAME_RAM_OPTIONS_MB) safeRam else (GAME_RAM_OPTIONS_MB.lastOrNull() ?: 0)
+
+        live.fpsLimit = 30
+        live.mtlfxUpscaler = LiveSettings.MTLFX_SGSR2
+        live.gpuTurbo = LiveSettings.TURBO_OFF
+        live.adpf = LiveSettings.ADPF_ON
+        live.lowLatency = false
+        live.population = 50
+
+        val presetLevels = mapOf(
+            "shadows" to "LOW",
+            "aa" to "TAA NO CAS",
+            "fog" to "LOW",
+            "lighting" to "LOW",
+            "post" to "OFF",
+            "reflections" to "OFF",
+            "mipbias" to "+1",
+        )
+        for (g in GameGraphics.groups) {
+            val key = presetLevels[g.id] ?: continue
+            val idx = g.levels.indexOfFirst { it.matches(key) }
+            if (idx >= 0) live.setGfxLevel(g, idx)
+        }
+
+        live.save(this)
+        savePrefs()
+        liveSync.forEach { it() }
+        refreshStatus()
+        Toast.makeText(this, tr("SD 845–870 (30 FPS) preset applied", "Пресет SD 845–870 (30 FPS) применён"), Toast.LENGTH_SHORT).show()
     }
 
     /** Long side / short side of this phone's screen. */
@@ -1162,11 +1203,12 @@ class MainActivity : Activity() {
 
         val ram = ui.panel(Cyber.RED)
         ram.addView(ui.header("04", tr("Memory for the game", "Память для игры"), "RAM"))
-        val (ramSeg, _) = ui.segmented(GAME_RAM_LABELS, GAME_RAM_OPTIONS_MB.indexOf(gameRamMb).coerceAtLeast(0)) { i ->
+        val (ramSeg, setRam) = ui.segmented(GAME_RAM_LABELS, GAME_RAM_OPTIONS_MB.indexOf(gameRamMb).coerceAtLeast(0)) { i ->
             gameRamMb = GAME_RAM_OPTIONS_MB[i]
             savePrefs()
             refreshStatus()
         }
+        liveSync += { setRam(GAME_RAM_OPTIONS_MB.indexOf(gameRamMb).coerceAtLeast(0)) }
         ram.addView(ramSeg)
         ram.addView(ui.body(
             tr("How much memory the game may use. Below 10 GB the game turns on its low-memory mode (shorter " +
