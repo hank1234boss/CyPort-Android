@@ -2282,7 +2282,7 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQ_PICK_MOD)
     }
 
-    private fun installMod(uri: Uri) {
+    private fun installMod(uri: Uri, fomodChoice: String? = null) {
         val name = displayName(uri)
         val gameRoot = File(pathEdit.text.toString().trim())
         if (!gameRoot.isDirectory) {
@@ -2295,9 +2295,40 @@ class MainActivity : Activity() {
             .setCancelable(false)
             .show()
         Thread {
+            val lower = name.lowercase(Locale.US)
+            if (lower.endsWith(".zip") && fomodChoice == null) {
+                val fomodVariants = LinkedHashSet<String>()
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw.buffered()).use { zis ->
+                            while (true) {
+                                val entry = zis.nextEntry ?: break
+                                if (entry.isDirectory) continue
+                                val norm = entry.name.replace('\\', '/').trimStart('/')
+                                val parts = norm.split('/')
+                                if (parts.size >= 2 && parts[1].lowercase(Locale.US) in setOf("engine", "archive", "r6", "bin", "mods", "red4ext")) {
+                                    fomodVariants += parts[0]
+                                }
+                            }
+                        }
+                    }
+                }
+                if (fomodVariants.size > 1) {
+                    val choices = fomodVariants.toTypedArray()
+                    runOnUiThread {
+                        progress.dismiss()
+                        AlertDialog.Builder(this)
+                            .setTitle(tr("Select mod preset (FOMOD)", "Выберите вариант мода (FOMOD)"))
+                            .setItems(choices) { _, which -> installMod(uri, choices[which]) }
+                            .setNegativeButton(tr("Cancel", "Отмена"), null)
+                            .show()
+                    }
+                    return@Thread
+                }
+            }
+
             val result = runCatching {
                 var count = 0
-                val lower = name.lowercase(Locale.US)
                 if (lower.endsWith(".zip")) {
                     val rootCanon = gameRoot.canonicalPath + File.separator
                     contentResolver.openInputStream(uri)?.use { raw ->
@@ -2305,14 +2336,21 @@ class MainActivity : Activity() {
                             while (true) {
                                 val entry = zis.nextEntry ?: break
                                 if (entry.isDirectory) continue
-                                val norm = entry.name.replace('\\', '/').trimStart('/')
+                                var norm = entry.name.replace('\\', '/').trimStart('/')
                                 if (norm.isEmpty() || norm.contains("..")) continue
+                                if (fomodChoice != null) {
+                                    val prefix = "$fomodChoice/"
+                                    if (!norm.startsWith(prefix)) continue
+                                    norm = norm.removePrefix(prefix)
+                                }
+                                // Convert PC config path to MacBook path so PC .ini mods work on macOS build.
+                                norm = norm.replace("engine/config/platform/pc/", "engine/config/platform/mac/", ignoreCase = true)
                                 val top = norm.substringBefore('/').lowercase(Locale.US)
                                 val relTarget = when {
                                     top in setOf("archive", "r6", "engine", "bin", "mods", "red4ext") -> norm
                                     norm.lowercase(Locale.US).endsWith(".archive") -> "archive/pc/mod/${norm.substringAfterLast('/')}"
                                     norm.lowercase(Locale.US).endsWith(".reds") -> "r6/scripts/${norm.substringAfterLast('/')}"
-                                    norm.lowercase(Locale.US).endsWith(".ini") -> "engine/config/platform/macos/${norm.substringAfterLast('/')}"
+                                    norm.lowercase(Locale.US).endsWith(".ini") -> "engine/config/platform/mac/${norm.substringAfterLast('/')}"
                                     else -> continue
                                 }
                                 val outFile = File(gameRoot, relTarget)
@@ -2327,7 +2365,7 @@ class MainActivity : Activity() {
                     val relDir = when {
                         lower.endsWith(".archive") -> "archive/pc/mod"
                         lower.endsWith(".reds") -> "r6/scripts"
-                        lower.endsWith(".ini") -> "engine/config/platform/macos"
+                        lower.endsWith(".ini") -> "engine/config/platform/mac"
                         else -> error("Unsupported file type: $name (.zip, .archive, .reds, .ini)")
                     }
                     val outFile = File(gameRoot, "$relDir/$name")
