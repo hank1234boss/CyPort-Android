@@ -522,6 +522,10 @@ class MainActivity : Activity() {
         psoWarmup = true
         debugMode = true
         gpuBreadcrumbs = true
+        abFlags = abFlags and CyPortJni.EXP_NO_ROBUST_IMAGE.inv()
+        tuFlags += "sysmem"
+        tuChecks["sysmem"]?.isChecked = true
+        if (::tuDebugValue.isInitialized) refreshTuDebug()
         val safeRam = if (DEVICE_RAM_MB in 1..6656) 4096 else 6144
         gameRamMb = if (safeRam in GAME_RAM_OPTIONS_MB) safeRam else (GAME_RAM_OPTIONS_MB.lastOrNull() ?: 0)
 
