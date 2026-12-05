@@ -49,11 +49,13 @@ object L10n {
 }
 
 private val AR_STRINGS: Map<String, String> = mapOf(
+    "GAME" to "اللعبة",
     "PLAY" to "تشغيل",
     "GRAPHICS" to "الرسوميات",
     "SYSTEM" to "النظام",
     "DEBUG" to "التصحيح",
     "LOGS" to "السجلات",
+    "Import Mods (MacBook)" to "استيراد مودات (MacBook)",
     "Start" to "بدء اللعبة",
     "Picture" to "الصورة",
     "Render resolution" to "دقة الريندر",
