@@ -28,8 +28,8 @@ constexpr KindLimits kLimits[2] = {
     {16ULL << 20, 2ULL << 20, 4ULL << 20},  // kLinear
     {32ULL << 20, 8ULL << 20, 8ULL << 20},  // kOptimal
 };
-constexpr int64_t kActiveNs = 5'000'000'000LL;     // a pool allocated from this recently is "in use"
-constexpr int64_t kIdleBlockNs = 1'500'000'000LL;  // an empty block older than this is freed (unless needed)
+constexpr int64_t kActiveNs = 8'000'000'000LL;     // a pool allocated from this recently is "in use"
+constexpr int64_t kIdleBlockNs = 3'000'000'000LL;  // an empty block older than this is freed (unless needed)
 constexpr int64_t kTickNs = 500'000'000LL;          // the reserve thread looks at the pools at least this often
 
 // TLSF classes: below 4 KiB one class per 256 B granule (first level 0), above that 16 classes per power of two.
