@@ -29,6 +29,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipInputStream
 
 /**
  * Launcher. Five tabs:
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
         private const val REQ_EXPORT_LOG = 1003
         private const val REQ_PICK_DRIVER = 1004
         private const val REQ_PICK_LSFG = 1005
+        private const val REQ_PICK_MOD = 1006
         // "_v2": the tab order changed in 0.1.98 (an old index would open another page).
         private const val KEY_UI_TAB = "ui_tab_v2"
 
@@ -1125,6 +1127,9 @@ class MainActivity : Activity() {
                 checkGameFiles(force = true) { showFilesReport(it) }
             },
         ))
+        game.addView(ui.ghost(tr("Import Mods (MacBook)", "Импорт модов (MacBook)"), Cyber.CYAN) {
+            pickModFile()
+        }, ui.full(View(this), 6))
         gameStatusText = TextView(this).apply {
             textSize = 11f
             typeface = Cyber.MONO
@@ -1994,7 +1999,89 @@ class MainActivity : Activity() {
             }
             REQ_PICK_DRIVER -> installDriver(uri)
             REQ_PICK_LSFG -> installLsfgDll(uri)
+            REQ_PICK_MOD -> installMod(uri)
         }
+    }
+
+    private fun pickModFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQ_PICK_MOD)
+    }
+
+    private fun installMod(uri: Uri) {
+        val name = displayName(uri)
+        val gameRoot = File(pathEdit.text.toString().trim())
+        if (!gameRoot.isDirectory) {
+            Toast.makeText(this, tr("Choose a valid game folder first", "Сначала выберите папку игры"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle(tr("Importing mod", "Импорт мода"))
+            .setMessage(tr("Installing $name…", "Установка $name…"))
+            .setCancelable(false)
+            .show()
+        Thread {
+            val result = runCatching {
+                var count = 0
+                val lower = name.lowercase(Locale.US)
+                if (lower.endsWith(".zip")) {
+                    val rootCanon = gameRoot.canonicalPath + File.separator
+                    contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw.buffered()).use { zis ->
+                            while (true) {
+                                val entry = zis.nextEntry ?: break
+                                if (entry.isDirectory) continue
+                                val norm = entry.name.replace('\\', '/').trimStart('/')
+                                if (norm.isEmpty() || norm.contains("..")) continue
+                                val top = norm.substringBefore('/').lowercase(Locale.US)
+                                val relTarget = when {
+                                    top in setOf("archive", "r6", "engine", "bin", "mods", "red4ext") -> norm
+                                    norm.lowercase(Locale.US).endsWith(".archive") -> "archive/pc/mod/${norm.substringAfterLast('/')}"
+                                    norm.lowercase(Locale.US).endsWith(".reds") -> "r6/scripts/${norm.substringAfterLast('/')}"
+                                    norm.lowercase(Locale.US).endsWith(".ini") -> "engine/config/platform/macos/${norm.substringAfterLast('/')}"
+                                    else -> continue
+                                }
+                                val outFile = File(gameRoot, relTarget)
+                                if (!outFile.canonicalPath.startsWith(rootCanon)) continue
+                                outFile.parentFile?.mkdirs()
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                                count++
+                            }
+                        }
+                    } ?: error("Cannot open $name")
+                } else {
+                    val relDir = when {
+                        lower.endsWith(".archive") -> "archive/pc/mod"
+                        lower.endsWith(".reds") -> "r6/scripts"
+                        lower.endsWith(".ini") -> "engine/config/platform/macos"
+                        else -> error("Unsupported file type: $name (.zip, .archive, .reds, .ini)")
+                    }
+                    val outFile = File(gameRoot, "$relDir/$name")
+                    outFile.parentFile?.mkdirs()
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        outFile.outputStream().use { out -> input.copyTo(out) }
+                    } ?: error("Cannot open $name")
+                    count = 1
+                }
+                if (count == 0) error("No supported mod files (.archive, .reds, .ini) found in $name")
+                count
+            }
+            runOnUiThread {
+                progress.dismiss()
+                result.onSuccess { n ->
+                    Toast.makeText(this, tr("Imported $n mod file(s) from $name", "Импортировано файлов мода ($n): $name"), Toast.LENGTH_LONG).show()
+                }.onFailure { e ->
+                    AlertDialog.Builder(this)
+                        .setTitle(tr("Mod import failed", "Ошибка импорта мода"))
+                        .setMessage("$name\n\n${e.message ?: e.javaClass.simpleName}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }.start()
     }
 
     // ---------------------------------------------------------------- logs
