@@ -145,6 +145,11 @@ struct MetalDebugOptions {
     // Fog and lighting are wrong on Turnip and right on Qualcomm (2026-11-26); this tells whether Turnip's variant of
     // the translation is the cause. 0 = what the driver needs (Turnip: none of them).
     uint32_t force_shader_quirks = 0;
+    // ADRENO 6XX WORKAROUND (launcher Debug switch): when a DEVICE_LOST breadcrumb blames a shader that is normally
+    // considered critical (deferred lighting fs:7249a27ec829, volumetric fog cs:9e8b1960c266, or a render pass with
+    // multiple pipelines), allow auto-stubbing it anyway. The picture will be incomplete but the game may stay alive.
+    // This flag is also written into gpu_faults.txt entries so they persist across runs.
+    bool force_stub_critical_shaders = false;
     // A/B switch for the recording lock (docs/runtime-audit.md, R1 step 2.1, 2026-11-30): blit encoder copies, buffer ->
     // texture uploads and mipmap generation record in recording mode (shared lock + their command buffer) and no
     // longer stop every other recording thread. true = they take the lock exclusively again, exactly as up to 0.1.214
