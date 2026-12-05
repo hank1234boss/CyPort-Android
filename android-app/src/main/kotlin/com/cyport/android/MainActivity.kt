@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import org.json.JSONObject
 
 /**
  * Launcher. Five tabs:
@@ -50,6 +51,7 @@ class MainActivity : Activity() {
         private const val REQ_PICK_DRIVER = 1004
         private const val REQ_PICK_LSFG = 1005
         private const val REQ_PICK_MOD = 1006
+        private const val REQ_PICK_SAVE = 1007
         // "_v2": the tab order changed in 0.1.98 (an old index would open another page).
         private const val KEY_UI_TAB = "ui_tab_v2"
 
@@ -1129,9 +1131,10 @@ class MainActivity : Activity() {
                 checkGameFiles(force = true) { showFilesReport(it) }
             },
         ))
-        game.addView(ui.ghost(tr("Import Mods (MacBook)", "Импорт модов (MacBook)"), Cyber.CYAN) {
-            pickModFile()
-        }, ui.full(View(this), 6))
+        game.addView(ui.row(
+            ui.ghost(tr("Import Mods (MacBook)", "Импорт модов (MacBook)"), Cyber.CYAN) { pickModFile() },
+            ui.ghost(tr("Saves & Backtime", "Сохранения и Backtime"), Cyber.YELLOW) { openSavesDialog() },
+        ))
         gameStatusText = TextView(this).apply {
             textSize = 11f
             typeface = Cyber.MONO
@@ -1878,6 +1881,7 @@ class MainActivity : Activity() {
 
         val dir = logsDir().apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        if (!psoWarmupOnly) backupSavesAuto(stamp)
         val logFile = File(dir, "cyport_${stamp}.log")
         val dataDir = dataDir().apply { mkdirs() }
 
@@ -2002,7 +2006,209 @@ class MainActivity : Activity() {
             REQ_PICK_DRIVER -> installDriver(uri)
             REQ_PICK_LSFG -> installLsfgDll(uri)
             REQ_PICK_MOD -> installMod(uri)
+            REQ_PICK_SAVE -> importSaveZip(uri)
         }
+    }
+
+    private fun savesDir(): File =
+        File(dataDir(), "home/Library/Application Support/CD Projekt Red/Cyberpunk 2077/saves")
+
+    private fun saveBackupsDir(): File = File(dataDir(), "save_backups")
+
+    private fun backupSavesAuto(stamp: String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())) {
+        val src = savesDir()
+        val children = src.listFiles()?.filter { it.isDirectory } ?: return
+        if (children.isEmpty()) return
+        val backupsRoot = saveBackupsDir().apply { mkdirs() }
+        val dst = File(backupsRoot, stamp)
+        runCatching {
+            src.copyRecursively(dst, overwrite = true)
+            // Keep only the 5 most recent Backtime backups.
+            val all = backupsRoot.listFiles { f -> f.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+            all.drop(5).forEach { it.deleteRecursively() }
+        }
+    }
+
+    private fun openSavesDialog() {
+        val items = arrayOf(
+            tr("Import Save (.zip / sav.dat)", "Импорт сохранения (.zip / sav.dat)"),
+            tr("Backtime Save (Restore)", "Backtime Save (Восстановить)"),
+            tr("Save Editor", "Редактор сохранений (Save Editor)"),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(tr("Saves & Backtime", "Сохранения и Backtime"))
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> pickSaveFile()
+                    1 -> openBacktimeRestoreDialog()
+                    2 -> openSaveEditorListDialog()
+                }
+            }
+            .setNegativeButton(tr("Cancel", "Отмена"), null)
+            .show()
+    }
+
+    private fun pickSaveFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQ_PICK_SAVE)
+    }
+
+    private fun importSaveZip(uri: Uri) {
+        val name = displayName(uri)
+        val savesRoot = savesDir().apply { mkdirs() }
+        backupSavesAuto()
+        val progress = AlertDialog.Builder(this)
+            .setTitle(tr("Importing save", "Импорт сохранения"))
+            .setMessage(tr("Unpacking $name…", "Распаковка $name…"))
+            .setCancelable(false)
+            .show()
+        Thread {
+            val result = runCatching {
+                var count = 0
+                val lower = name.lowercase(Locale.US)
+                if (lower.endsWith(".zip")) {
+                    val rootCanon = savesRoot.canonicalPath + File.separator
+                    val fallbackDir = "ManualSave-Imported-${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}"
+                    contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw.buffered()).use { zis ->
+                            while (true) {
+                                val entry = zis.nextEntry ?: break
+                                if (entry.isDirectory) continue
+                                var norm = entry.name.replace('\\', '/').trimStart('/')
+                                if (norm.isEmpty() || norm.contains("..")) continue
+                                val idx = norm.lowercase(Locale.US).indexOf("saves/")
+                                if (idx >= 0) norm = norm.substring(idx + "saves/".length)
+                                val rel = if ('/' in norm) norm else "$fallbackDir/$norm"
+                                val outFile = File(savesRoot, rel)
+                                if (!outFile.canonicalPath.startsWith(rootCanon)) continue
+                                outFile.parentFile?.mkdirs()
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                                count++
+                            }
+                        }
+                    } ?: error("Cannot open $name")
+                } else if (lower == "sav.dat" || lower.endsWith(".dat")) {
+                    val slot = File(savesRoot, "ManualSave-Imported-${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}").apply { mkdirs() }
+                    val outFile = File(slot, "sav.dat")
+                    contentResolver.openInputStream(uri)?.use { inp -> outFile.outputStream().use { out -> inp.copyTo(out) } }
+                        ?: error("Cannot open $name")
+                    count = 1
+                } else {
+                    error("Select a .zip save archive or sav.dat")
+                }
+                if (count == 0) error("No save files found in $name")
+                count
+            }
+            runOnUiThread {
+                progress.dismiss()
+                result.onSuccess { n ->
+                    Toast.makeText(this, tr("Imported $n save file(s)", "Импортировано файлов сохранения: $n"), Toast.LENGTH_LONG).show()
+                }.onFailure { e ->
+                    AlertDialog.Builder(this)
+                        .setTitle(tr("Save import failed", "Ошибка импорта сохранения"))
+                        .setMessage("$name\n\n${e.message ?: e.javaClass.simpleName}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun openBacktimeRestoreDialog() {
+        val backups = saveBackupsDir().listFiles { f -> f.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+        if (backups.isEmpty()) {
+            Toast.makeText(this, tr("No Backtime backups yet (created automatically on launch)", "Резервных копий Backtime пока нет (создаются при запуске)"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = backups.map { b ->
+            val slots = b.listFiles { f -> f.isDirectory }?.size ?: 0
+            "${b.name} ($slots saves)"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(tr("Backtime Save (Restore)", "Backtime Save (Восстановить)"))
+            .setItems(labels) { _, which ->
+                val chosen = backups[which]
+                val target = savesDir()
+                runCatching {
+                    target.deleteRecursively()
+                    chosen.copyRecursively(target, overwrite = true)
+                }.onSuccess {
+                    Toast.makeText(this, tr("Restored backup: ${chosen.name}", "Восстановлена копия: ${chosen.name}"), Toast.LENGTH_LONG).show()
+                }.onFailure { e ->
+                    Toast.makeText(this, "Restore failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(tr("Cancel", "Отмена"), null)
+            .show()
+    }
+
+    private fun openSaveEditorListDialog() {
+        val slots = savesDir().listFiles { f -> f.isDirectory && File(f, "metadata.9.json").isFile }
+            ?.sortedByDescending { it.lastModified() }.orEmpty()
+        if (slots.isEmpty()) {
+            Toast.makeText(this, tr("No saves with metadata.9.json found", "Сохранения с metadata.9.json не найдены"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = slots.map { slot ->
+            val meta = runCatching {
+                val root = JSONObject(File(slot, "metadata.9.json").readText())
+                val data = root.optJSONObject("Data")?.optJSONObject("metadata") ?: root
+                val lvl = data.optInt("level", 0)
+                val sc = data.optInt("streetCred", 0)
+                "${slot.name} (Lv $lvl / SC $sc)"
+            }.getOrDefault(slot.name)
+            meta
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(tr("Save Editor", "Редактор сохранений (Save Editor)"))
+            .setItems(labels) { _, which -> openSaveEditorSlotDialog(slots[which]) }
+            .setNegativeButton(tr("Cancel", "Отмена"), null)
+            .show()
+    }
+
+    private fun openSaveEditorSlotDialog(slot: File) {
+        val metaFile = File(slot, "metadata.9.json")
+        val root = runCatching { JSONObject(metaFile.readText()) }.getOrElse { e ->
+            Toast.makeText(this, "Invalid metadata.9.json: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val data = root.optJSONObject("Data")?.optJSONObject("metadata") ?: root
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        box.addView(ui.body(
+            tr("Edits metadata.9.json safely (with auto Backtime backup). Note: binary sav.dat (eddies/inventory/god-mode) requires a PC/Mac editor like CyberCAT or a precompiled mod.",
+                "Безопасно редактирует metadata.9.json (с автокопией Backtime). Примечание: бинарный sav.dat (деньги/инвентарь/бессмертие) требует редактор CyberCAT на ПК/Mac или готовый мод."),
+            Cyber.DIM, 11f,
+        ))
+        val levelEdit = ui.input(data.optInt("level", 1).toString())
+        val credEdit = ui.input(data.optInt("streetCred", 1).toString())
+        val diffEdit = ui.input(data.optString("difficulty", "Normal"))
+        box.addView(ui.label("Level", top = 8))
+        box.addView(levelEdit)
+        box.addView(ui.label("Street Cred", top = 8))
+        box.addView(credEdit)
+        box.addView(ui.label("Difficulty", top = 8))
+        box.addView(diffEdit)
+
+        AlertDialog.Builder(this)
+            .setTitle(slot.name)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(tr("Save", "Сохранить")) { _, _ ->
+                backupSavesAuto()
+                levelEdit.text.toString().toIntOrNull()?.let { data.put("level", it) }
+                credEdit.text.toString().toIntOrNull()?.let { data.put("streetCred", it) }
+                val diff = diffEdit.text.toString().trim()
+                if (diff.isNotEmpty()) data.put("difficulty", diff)
+                metaFile.writeText(root.toString(2))
+                Toast.makeText(this, tr("Saved ${slot.name} (Backtime backup created)", "Сохранено ${slot.name} (создана копия Backtime)"), Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(tr("Cancel", "Отмена"), null)
+            .show()
     }
 
     private fun pickModFile() {
