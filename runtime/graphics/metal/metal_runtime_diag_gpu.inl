@@ -1052,18 +1052,26 @@ void dump_breadcrumbs(bool from_hang_watchdog = false) {
         CYP_LOGE("CYP_MTL", " #%u already runs only stubs: nothing left to disable", seqs[pick]);
         return;
     }
+    const bool force_stub_critical = g_debug_opts.force_stub_critical_shaders;
     if (tags.size() > 1) {
-        CYP_LOGW("CYP_MTL", " #%u binds %zu pipelines: blaming all %zu shader(s) in gpu_faults.txt",
-                 seqs[pick], toks.size(), tags.size());
+        CYP_LOGW("CYP_MTL", " #%u binds %zu pipelines: blaming all %zu shader(s) in gpu_faults.txt%s",
+                 seqs[pick], toks.size(), tags.size(),
+                 force_stub_critical ? " (force-stub enabled)" : "");
     }
     for (const std::string& tag : tags) {
         if (tag == "cs:53f4e96f7f11") log_53f4_slot_at_fault();
-        // Critical scene shaders (deferred lighting, volumetric fog): log the blame but never auto-stub them,
-        // otherwise the whole 3D picture breaks on the next launch.
-        if (tag == "fs:7249a27ec829" || tag == "cs:9e8b1960c266") {
+        // Critical scene shaders (deferred lighting, volumetric fog): normally never auto-stub them
+        // because the whole 3D picture breaks. But if the user enables "Force stub critical shaders
+        // (Adreno 6xx)" in Debug, allow it as a last resort to avoid DEVICE_LOST loops.
+        const bool is_critical = (tag == "fs:7249a27ec829" || tag == "cs:9e8b1960c266");
+        if (is_critical && !force_stub_critical) {
             CYP_LOGW("CYP_MTL", "Shader %s is critical: blamed in breadcrumb #%u (%s), NOT auto-disabled",
                      tag.c_str(), seqs[pick], d.c_str());
             continue;
+        }
+        if (is_critical && force_stub_critical) {
+            CYP_LOGE("CYP_MTL", "Shader %s is critical but force-stub is enabled: auto-disabling (picture will be incomplete)",
+                     tag.c_str());
         }
         const uint32_t strikes = record_gpu_fault_shader(
             tag,
